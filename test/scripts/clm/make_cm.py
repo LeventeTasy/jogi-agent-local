@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 
 
 BASE_DIR = Path(__file__).resolve().parent
-PATH_SAVE = BASE_DIR.parent.parent / "results" / "clm" / "CLM_v0.1-8B-v2.csv"
+PATH_SAVE = BASE_DIR.parent.parent / "results" / "clm" / "Laya.csv"
 df = pd.read_csv(PATH_SAVE)
 
 df["prediction"] = df["prediction"].str.lower()
@@ -15,7 +15,7 @@ p = 0.3
 p_s = [0, 0.2, 0.3, 0.4, 0.5, 0.6]
 
 for p in p_s:
-    CM_PATH_SAVE = BASE_DIR.parent.parent / "results" / "clm" / "ConfusionMatrices" / f"CLM_v0.1-8B-v2_p{str(p).replace('.', '_')}.png"
+    CM_PATH_SAVE = BASE_DIR.parent.parent / "results" / "clm" / "ConfusionMatrices" / f"Laya_p{str(p).replace('.', '_')}.png"
 
     df_c = df[df["prob"] == p]
 
@@ -34,7 +34,7 @@ for p in p_s:
 
     disp.plot(values_format="d")
     plt.title(
-        f"CLM v0.1 8B\n"
+        f"Laya\n"
         f"p={p} | LLM usage: {llm_percentage:.2f}% | Accuracy: {accuracy:.2%}",
         pad=15
     )

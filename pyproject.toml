@@ -19,6 +19,7 @@ dependencies = [
     "langchain-classic>=1.0.8",
     "langchain-community>=0.4.1",
     "langchain-google-genai>=4.2.2",
+    "laya>=0.4.22",
     "matplotlib>=3.11.2",
     "onnxruntime>=1.30.0",
     "pandas>=2.3.3",

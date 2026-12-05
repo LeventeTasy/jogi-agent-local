@@ -6,6 +6,8 @@ import yaml
 from crewai_tools import PDFSearchTool
 import jsonschema
 import os
+import torch
+from laya import Router
 import json
 import base64
 import firebase_admin
@@ -132,7 +134,7 @@ def ask_clm_choice(state: str, instructions: str, criteria: dict[str, str], clie
         questions={
             "question1": Choice(instructions=(instructions),
                                  criteria=criteria)
-        },
+        }
     )
 
     return r.answers["question1"]
@@ -152,6 +154,25 @@ def ask_clm_llm_choice(state: str, instructions: str, criteria: dict[str, str], 
 
     if r.confidence < prob:
         print(f"Confidence: {r.confidence}, using LLM")
+        return {"is_llm": True, "resp": ask_llm(system, state)}
+    else:
+        return {"is_llm": False, "resp": r}
+
+def ask_laya_choice(state: str, instructions: str, criteria: dict[str, str], router = Router()):
+    questions = {
+        "class": {"type": "choice", "instructions": instructions,
+                  "criteria": criteria
+                  }
+    }
+    result = router.predict(state, questions)
+    return result["answers"]["class"]
+
+def ask_laya_llm_choice(state: str, instructions: str, criteria: dict[str, str], system: str, router = Router(), prob: float = 0.5):
+    r = ask_laya_choice(state, instructions, criteria, router)
+    conf = abs(r["answer_confidence"]-(1-r["answer_confidence"]))
+
+    if conf < prob:
+        print(f"Confidence: {conf}, using LLM")
         return {"is_llm": True, "resp": ask_llm(system, state)}
     else:
         return {"is_llm": False, "resp": r}

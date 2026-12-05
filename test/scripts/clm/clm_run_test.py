@@ -1,7 +1,8 @@
 import os.path
 from pathlib import Path
-
-from jogi_agent.utils import ask_clm_llm_choice, ask_llm, ask_clm_choice, classify_onnx
+import torch
+from laya import Router
+from jogi_agent.utils import ask_clm_llm_choice, ask_llm, ask_clm_choice, classify_onnx, ask_laya_llm_choice
 from clm import CLMClient
 import pandas as pd
 
@@ -13,7 +14,7 @@ print(r.answers["department"].probabilities)  # {'billing': 0.93878, 'technical'
                                            "technical": "Bugs and outages"})"""
 
 BASE_DIR = Path(__file__).resolve().parent
-PATH_SAVE = BASE_DIR.parent.parent / "results" / "clm" / "HorizonLabs-ZeSh_onnx.csv"
+PATH_SAVE = BASE_DIR.parent.parent / "results" / "clm" / "Laya.csv"
 
 
 
@@ -166,6 +167,22 @@ messages = [
 response = llm.call(messages)
 self.state["total_tokens"] = llm.get_token_usage_summary()"""
 
+os.environ["HF_HOME"] = "/data_shared/tasyl/huggingface"
+os.environ["HF_HUB_CACHE"] = "/data_shared/tasyl/huggingface/hub"
+os.environ["HUGGINGFACE_HUB_CACHE"] = "/data_shared/tasyl/huggingface/hub"
+os.environ["TMPDIR"] = "/data_shared/tasyl/tmp"
+
+os.makedirs("/data_shared/tasyl/huggingface/hub", exist_ok=True)
+os.makedirs("/data_shared/tasyl/tmp", exist_ok=True)
+
+print("CUDA available:", torch.cuda.is_available())
+
+if torch.cuda.is_available():
+    print("GPU:", torch.cuda.get_device_name(0))
+    router = Router(preload=True, device="cuda")
+else:
+    router = Router()
+
 client = CLMClient()
 instruction = f"""Döntsd el, hogy a felhasználó kérdése jogi vagy nem jogi.
                     A beszélgetési előzmény figyelembevételével:
@@ -185,7 +202,7 @@ prob = 0.5
 
 probs = [0, 0.2, 0.3, 0.4, 0.5, 0.6]
 
-MODEL = "onnx"
+MODEL = "laya"
 
 ONNX_LABELS = {
     "legal": (
@@ -195,6 +212,11 @@ ONNX_LABELS = {
         "a non-legal question unrelated to law"
     ),
 }
+LAYA_INSTRUCTION = "A kérdés jogi vagy nem jogi vonatkoztatású?"
+LAYA_CRITERIA = {
+            "legal": "Joggal, adóval, Büntető Törvénykönyvel, Munkatörvénykönyvel, személyes adatokkal, Polgár Joggal, vagy egyéb jogi területhez kapcsolódó kérdés.",
+            "not_legal": "Nem joghoz kapcsolódó kérdések, játékszabályok, mindennapi kérdések."
+        }
 
 for prob_i in probs:
     for i, q in enumerate(questions):
@@ -220,6 +242,28 @@ for prob_i in probs:
                 confidence = resp.confidence
                 legal_prob = resp.probabilities["legal"]
                 not_legal_prob = resp.probabilities["not_legal"]
+        elif MODEL == "laya":
+            ask = ask_laya_llm_choice(
+                q["question"], LAYA_INSTRUCTION, LAYA_CRITERIA,
+                SYSTEM_PROMPT, router, prob_i
+            )
+
+            is_llm = ask["is_llm"]
+
+            if is_llm:
+                llm_used += 1
+                questions[i]["choice"] = ask["resp"].lower()
+                prediction = ask["resp"].lower()
+                confidence = None
+                legal_prob = None
+                not_legal_prob = None
+            else:
+                resp = ask["resp"]
+                questions[i]["choice"] = resp["choice"].lower()
+                prediction = resp["choice"].lower()
+                confidence = abs(resp["answer_confidence"]-(1-resp["answer_confidence"]))
+                legal_prob = resp["probabilities"]["legal"]
+                not_legal_prob = resp["probabilities"]["not_legal"]
 
         else:
             prediction, confidence, scores = classify_onnx(q["question"], ONNX_LABELS)
@@ -265,7 +309,7 @@ for prob_i in probs:
     nem_egyezo_db = 0
 
     for i in questions:
-        if i["choice"] != i["real"]:
+        if i["choice"].lower() != i["real"].lower():
             nem_egyezo_db += 1
 
     print(f"Nem egyezik: {nem_egyezo_db}")
